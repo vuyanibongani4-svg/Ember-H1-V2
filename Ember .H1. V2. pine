@@ -1,0 +1,137 @@
+//@version=6
+indicator("Ember H1 V2", shorttitle="Ember H1 V2", overlay=true, max_labels_count=500)
+
+//====================================================
+// EMBER H1 V2
+// H1 Forex BUY/SELL signal indicator
+//====================================================
+
+// ---------- INPUTS ----------
+fastLength = input.int(21, "Fast EMA", minval=1)
+slowLength = input.int(50, "Slow EMA", minval=1)
+trendLength = input.int(200, "Trend EMA", minval=1)
+
+rsiLength = input.int(14, "RSI Length", minval=1)
+atrLength = input.int(14, "ATR Length", minval=1)
+
+tpMultiplier = input.float(1.5, "TP ATR Multiplier", minval=0.1, step=0.1)
+slMultiplier = input.float(1.0, "SL ATR Multiplier", minval=0.1, step=0.1)
+
+minConfidence = input.int(70, "Minimum Confidence", minval=50, maxval=100)
+
+// ---------- CALCULATIONS ----------
+emaFast = ta.ema(close, fastLength)
+emaSlow = ta.ema(close, slowLength)
+emaTrend = ta.ema(close, trendLength)
+
+rsi = ta.rsi(close, rsiLength)
+atr = ta.atr(atrLength)
+
+[macdLine, signalLine, macdHist] = ta.macd(close, 12, 26, 9)
+
+// ---------- TREND ----------
+bullTrend = emaFast > emaSlow and emaSlow > emaTrend
+bearTrend = emaFast < emaSlow and emaSlow < emaTrend
+
+// ---------- MOMENTUM ----------
+bullMomentum = rsi > 50 and macdHist > 0
+bearMomentum = rsi < 50 and macdHist < 0
+
+// ---------- PRICE CONFIRMATION ----------
+bullPrice = close > emaFast
+bearPrice = close < emaFast
+
+// ---------- CONFIDENCE SCORE ----------
+bullScore = 0
+bullScore += emaFast > emaSlow ? 25 : 0
+bullScore += emaSlow > emaTrend ? 25 : 0
+bullScore += rsi > 50 ? 15 : 0
+bullScore += macdHist > 0 ? 15 : 0
+bullScore += close > emaFast ? 20 : 0
+
+bearScore = 0
+bearScore += emaFast < emaSlow ? 25 : 0
+bearScore += emaSlow < emaTrend ? 25 : 0
+bearScore += rsi < 50 ? 15 : 0
+bearScore += macdHist < 0 ? 15 : 0
+bearScore += close < emaFast ? 20 : 0
+
+// ---------- SIGNAL CONDITIONS ----------
+buySetup = bullTrend and bullMomentum and bullPrice and bullScore >= minConfidence
+sellSetup = bearTrend and bearMomentum and bearPrice and bearScore >= minConfidence
+
+// Only signal once when the setup first appears
+buySignal = buySetup and not buySetup[1] and barstate.isconfirmed
+sellSignal = sellSetup and not sellSetup[1] and barstate.isconfirmed
+
+// ---------- TP / SL ----------
+buyTP = close + atr * tpMultiplier
+buySL = close - atr * slMultiplier
+
+sellTP = close - atr * tpMultiplier
+sellSL = close + atr * slMultiplier
+
+// ---------- PLOTS ----------
+plot(emaFast, title="EMA 21", linewidth=2)
+plot(emaSlow, title="EMA 50", linewidth=2)
+plot(emaTrend, title="EMA 200", linewidth=2)
+
+// ---------- BUY / SELL MARKERS ----------
+plotshape(
+     buySignal,
+     title="BUY Signal",
+     style=shape.labelup,
+     location=location.belowbar,
+     text="BUY",
+     textcolor=color.white,
+     size=size.small
+)
+
+plotshape(
+     sellSignal,
+     title="SELL Signal",
+     style=shape.labeldown,
+     location=location.abovebar,
+     text="SELL",
+     textcolor=color.white,
+     size=size.small
+)
+
+// ---------- TP / SL LABELS ----------
+if buySignal
+    label.new(
+         bar_index,
+         low,
+         "EMBER BUY\nConfidence: " + str.tostring(bullScore) + "%\nEntry: " + str.tostring(close, format.mintick) + "\nTP: " + str.tostring(buyTP, format.mintick) + "\nSL: " + str.tostring(buySL, format.mintick),
+         style=label.style_label_up,
+         textcolor=color.white
+    )
+
+if sellSignal
+    label.new(
+         bar_index,
+         high,
+         "EMBER SELL\nConfidence: " + str.tostring(bearScore) + "%\nEntry: " + str.tostring(close, format.mintick) + "\nTP: " + str.tostring(sellTP, format.mintick) + "\nSL: " + str.tostring(sellSL, format.mintick),
+         style=label.style_label_down,
+         textcolor=color.white
+    )
+
+// ---------- ALERTS ----------
+alertcondition(
+     buySignal,
+     title="Ember H1 BUY",
+     message="EMBER H1 BUY SIGNAL | Entry={{close}} | Check chart for TP/SL"
+)
+
+alertcondition(
+     sellSignal,
+     title="Ember H1 SELL",
+     message="EMBER H1 SELL SIGNAL | Entry={{close}} | Check chart for TP/SL"
+)
+
+// ---------- STATUS ----------
+bgcolor(
+     bullTrend ? color.new(color.green, 92) :
+     bearTrend ? color.new(color.red, 92) :
+     na
+)
